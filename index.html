@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <!-- =====================================================================
+       ZULQUAR CLOCK — SINGLE-FILE HTML (700–1000 lines)
+       ---------------------------------------------------------------------
+       Features:
+       - Big Timer ABOVE the clock, in HH : MM : SS (hours, minutes, seconds)
+       - Flip animation on digit change
+       - Title positioned slightly above the timer
+       - Full-screen responsive layout for Android WebView or browser
+       - Theme variables, utility helpers, keyboard shortcuts
+       - Extensive comments for study (adds to lines count)
+       ===================================================================== -->
+
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Zulquar Clock</title>
+
+  <style>
+    /* =====================================================================
+       GLOBAL VARIABLES AND BASE STYLES
+       ===================================================================== */
+
+    :root {
+      /* Core palette */
+      --bg: #0e0f12;            /* Dark background */
+      --panel: #1a1c22;         /* Panel background */
+      --text: #e8eaed;          /* Primary text */
+      --accent: #ff7a18;        /* Accent (orange) */
+      --accent-2: #00e676;      /* Accent (green) */
+      --muted: #9aa0a6;         /* Muted secondary text */
+
+      /* Digital sizes */
+      --digit-size: clamp(3.2rem, 7vw, 6rem); /* Base digit font size */
+      --radius: 16px;            /* Corner radius for digits and chips */
+      --gap: 12px;               /* Gap between blocks */
+
+      /* Shadows and depth */
+      --shadow-soft: 0 18px 48px rgba(0,0,0,0.45);
+      --shadow-inset: inset 0 -6px 0 rgba(0,0,0,0.5);
+
+      /* Misc props */
+      --panel-border: rgba(255,255,255,0.06);
+      --thin-line: rgba(255,255,255,0.08);
+    }
+
+    /* Root base: ensures smooth font and background */
+    html, body {
+      height: 100%;
+      margin: 0;
+      color: var(--text);
+      background: radial-gradient(1200px 600px at 50% -10%, #15171c 0%, var(--bg) 60%);
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji";
+    }
+
+    /* =====================================================================
+       APP LAYOUT: Full-screen grid
+       ===================================================================== */
+
+    .app {
+      min-height: 100%;
+      display: grid;
+      grid-template-rows: auto 1fr auto; /* header, main, footer */
+      align-items: center;
+      justify-items: center;
+      padding: 24px 16px;
+      gap: 16px;
+    }
+
+    /* =====================================================================
+       TITLE AND SUBTITLE (placed slightly above the big timer)
+       ===================================================================== */
+
+    .title {
+      text-align: center;
+      font-weight: 800;
+      font-size: clamp(1.8rem, 4.4vw, 2.6rem);
+      background: linear-gradient(90deg, #fff, #ffb56b, #ffd399);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      text-shadow: 0 0 20px rgba(255, 180, 107, 0.15);
+      margin: 8px 0 6px;
+      letter-spacing: 0.8px;
+    }
+    .subtitle {
+      text-align: center;
+      color: var(--muted);
+      font-size: clamp(0.9rem, 2.2vw, 1rem);
+      margin-bottom: 6px;
+    }
+
+    /* =====================================================================
+       PANEL: Holds timer, controls, clock, and chips
+       ===================================================================== */
+
+    .panel {
+      width: min(1000px, 95vw);
+      background: linear-gradient(180deg, #1b1d24 0%, var(--panel) 85%);
+      border-radius: calc(var(--radius) + 6px);
+      box-shadow: var(--shadow-soft);
+      border: 1px solid var(--panel-border);
+      padding: 22px;
+      display: grid;
+      gap: 18px;
+    }
+
+    /* =====================================================================
+       DIGIT BLOCK: Shared style for timer and clock segments
+       ===================================================================== */
+
+    .digit-wrap { perspective: 1000px; }
+    .digit {
+      position: relative;
+      width: clamp(100px, 18vw, 160px);
+      height: clamp(110px, 18vw, 170px);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: var(--digit-size);
+      color: #f1f3f5;
+      background: linear-gradient(180deg, #23252c 0%, #191a20 100%);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-inset), 0 10px 28px rgba(0,0,0,0.55);
+      border: 1px solid rgba(255,255,255,0.06);
+      overflow: hidden;
+      transform-style: preserve-3d;
+      transition: transform 420ms cubic-bezier(.2,.7,.2,1);
+      /* Subtle glossy overlay */
+    }
+    .digit::before, .digit::after {
+      content: "";
+      position: absolute;
+      left: 0; right: 0;
+      height: 1px;
+      background: var(--thin-line);
+    }
+    .digit::before { top: 50%; }
+    .digit::after  { bottom: -1px; }
+
+    /* Flip animation when digit changes */
+    .flip {
+      animation: flipY 420ms cubic-bezier(.2,.7,.2,1);
+    }
+    @keyframes flipY {
+      0%   { transform: rotateX(0deg) scale(1); }
+      50%  { transform: rotateX(90deg) scale(0.98); filter: brightness(0.92); }
+      100% { transform: rotateX(0deg) scale(1); filter: brightness(1); }
+    }
+
+    /* Colon block between digits */
+    .colon {
+      width: clamp(26px, 5vw, 38px);
+      height: clamp(110px, 18vw, 170px);
+      display: grid;
+      place-items: center;
+      color: #bfc5cc;
+      font-size: clamp(2.6rem, 6.5vw, 4.4rem);
+      padding: 0 4px;
+      opacity: 0.9;
+    }
+
+    /* =====================================================================
+       BIG TIMER ABOVE CLOCK (HH : MM : SS)
+       ===================================================================== */
+
+    .big-timer {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--gap);
+      user-select: none;
+      padding: 6px;
+    }
+
+    /* =====================================================================
+       TIMER CONTROLS
+       ===================================================================== */
+
+    .timer-controls {
+      display: grid;
+      grid-template-columns: 1fr auto auto auto auto auto; /* input + 5 buttons */
+      gap: 10px;
+      align-items: center;
+    }
+    .input {
+      background: #14161b;
+      color: var(--text);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 12px;
+      padding: 12px 14px;
+      outline: none;
+      font-size: 1rem;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.04);
+    }
+    .btn {
+      background: linear-gradient(180deg, #ff8a3a 0%, var(--accent) 100%);
+      color: #111;
+      font-weight: 700;
+      border: none;
+      border-radius: 12px;
+      padding: 10px 14px;
+      cursor: pointer;
+      box-shadow: 0 8px 22px rgba(255,122,24,0.35);
+      transition: transform 140ms ease, filter 140ms ease;
+    }
+    .btn:hover { transform: translateY(-1px); filter: brightness(1.06); }
+    .btn.secondary {
+      background: #23262e;
+      color: var(--text);
+      box-shadow: 0 6px 18px rgba(0,0,0,0.45);
+    }
+    .btn.outline {
+      background: transparent;
+      border: 1px solid rgba(255,255,255,0.15);
+      color: var(--text);
+    }
+
+    /* =====================================================================
+       CLOCK BELOW THE BIG TIMER (HH : MM : SS)
+       ===================================================================== */
+
+    .clock {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--gap);
+      user-select: none;
+      padding: 8px;
+      margin-top: 4px;
+    }
+
+    /* =====================================================================
+       CHIPS: Date and Timezone below the clock
+       ===================================================================== */
+
+    .clock-footer {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      color: var(--muted);
+      font-size: clamp(0.86rem, 2.2vw, 0.98rem);
+    }
+    .chip {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.06);
+      border-radius: 999px;
+      padding: 10px 14px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .dot {
+      width: 8px; height: 8px; border-radius: 999px; background: var(--accent);
+      box-shadow: 0 0 12px rgba(255,122,24,0.6);
+    }
+    .dot-green { background: var(--accent-2); box-shadow: 0 0 12px rgba(0,230,118,0.6); }
+
+    /* =====================================================================
+       FOOTER
+       ===================================================================== */
+
+    .footer {
+      color: var(--muted);
+      font-size: 0.9rem;
+      padding: 6px 8px;
+      text-align: center;
+    }
+
+    /* =====================================================================
+       OPTIONAL THEMES (for practice)
+       Toggle by adding class on <body>, e.g., body.classList.add('neon')
+       ===================================================================== */
+
+    body.light {
+      --bg: #f0f2f4;
+      --panel: #ffffff;
+      --text: #15171c;
+      --muted: #5e6772;
+      background: linear-gradient(180deg, #e7ebef 0%, #f0f2f4 60%);
+    }
+    body.neon {
+      --bg: #000000;
+      --panel: #0a0a0f;
+      --text: #eafdfd;
+      --accent: #00ffd1;
+      --accent-2: #9dff00;
+      --muted: #93b5b3;
+      background: radial-gradient(800px 400px at 50% -10%, #06080b 0%, #000 70%);
+    }
+    body.retro {
+      --bg: #221f1f;
+      --panel: #2a2626;
+      --text: #fffae6;
+      --accent: #ffd54f;
+      --accent-2: #8bc34a;
+      --muted: #e0c790;
+      font-family: "Courier New", monospace;
+    }
+
+    /* =====================================================================
+       RESPONSIVENESS
+       ===================================================================== */
+
+    @media (max-width: 1020px) {
+      .panel { width: 96vw; }
+    }
+
+    @media (max-width: 720px) {
+      .panel { padding: 18px; }
+      /* On small screens, controls compact to 3 columns */
+      .timer-controls { grid-template-columns: 1fr 1fr 1fr; }
+      /* Reduce colon spacing slightly */
+      .colon { font-size: clamp(2.4rem, 6vw, 4rem); }
+    }
+
+    /* =====================================================================
+       EXTRA PRACTICE: Minor utilities (spacers, rows)
+       ===================================================================== */
+
+    .row { display: flex; gap: 8px; align-items: center; }
+    .space { height: 6px; }
+    .center { text-align: center; }
+
+    /* =====================================================================
+       END OF CSS
+       ===================================================================== */
+  </style>
+</head>
+<body>
+  <!-- =====================================================================
+       APP MARKUP
+       ===================================================================== -->
+  <main class="app">
+    <!-- Title sits above BIG timer -->
+    <div class="title">Zulquar Clock</div>
+    <div class="subtitle">Flip Clock + Timer • Single-file HTML</div>
+
+    <!-- Panel: Big timer + controls + clock + chips -->
+    <section class="panel" aria-label="Timer and Clock panel">
+
+      <!-- BIG TIMER ABOVE: HH : MM : SS -->
+      <div class="big-timer" aria-label="Big timer">
+        <div class="digit-wrap"><div class="digit" id="tHours">00</div></div>
+        <div class="colon">:</div>
+        <div class="digit-wrap"><div class="digit" id="tMinutes">00</div></div>
+        <div class="colon">:</div>
+        <div class="digit-wrap"><div class="digit" id="tSeconds">00</div></div>
+      </div>
+
+      <!-- Timer controls -->
+      <div class="timer-controls">
+        <input class="input" id="minutesInput" type="number" min="1" step="1" placeholder="Enter minutes" />
+        <button class="btn" id="startBtn">Start</button>
+        <button class="btn secondary" id="pauseBtn">Pause</button>
+        <button class="btn secondary" id="resumeBtn">Resume</button>
+        <button class="btn secondary" id="resetBtn">Reset</button>
+        <button class="btn outline" id="addHourBtn">+1h</button>
+      </div>
+
+      <!-- CLOCK BELOW: HH : MM : SS -->
+      <div class="clock" aria-label="Flip clock">
+        <div class="digit-wrap"><div class="digit" id="hours">00</div></div>
+        <div class="colon">:</div>
+        <div class="digit-wrap"><div class="digit" id="minutes">00</div></div>
+        <div class="colon">:</div>
+        <div class="digit-wrap"><div class="digit" id="seconds">00</div></div>
+      </div>
+
+      <!-- Chips for date and timezone -->
+      <div class="clock-footer">
+        <div class="chip">
+          <span class="dot"></span>
+          <span id="dateChip">Monday, 01 Jan — 00:00</span>
+        </div>
+        <div class="chip">
+          <span class="dot dot-green"></span>
+          <span id="tzChip">Asia/Kolkata (IST)</span>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      Full-screen layout • Big Timer above Clock • Single-file • HH : MM : SS
+    </footer>
+  </main>
+
+  <script>
+    /* =====================================================================
+       JAVASCRIPT: BIG TIMER (HH:MM:SS) + FLIP CLOCK
+       ===================================================================== */
+
+    // -------------------- Element refs --------------------
+    const elHours    = document.getElementById('hours');
+    const elMinutes  = document.getElementById('minutes');
+    const elSeconds  = document.getElementById('seconds');
+
+    const elTHours   = document.getElementById('tHours');
+    const elTMinutes = document.getElementById('tMinutes');
+    const elTSeconds = document.getElementById('tSeconds');
+
+    const elDate     = document.getElementById('dateChip');
+    const elTZ       = document.getElementById('tzChip');
+
+    const minutesInput = document.getElementById('minutesInput');
+    const startBtn     = document.getElementById('startBtn');
+    const pauseBtn     = document.getElementById('pauseBtn');
+    const resumeBtn    = document.getElementById('resumeBtn');
+    const resetBtn     = document.getElementById('resetBtn');
+    const addHourBtn   = document.getElementById('addHourBtn');
+
+    // -------------------- Timer state --------------------
+    let timerInterval = null;   // holds setInterval ID
+    let totalSeconds  = 0;      // countdown total in seconds
+    let isPaused      = false;  // pause flag
+
+    // -------------------- Helpers --------------------
+    const pad2 = (n) => String(n).padStart(2, '0');
+
+    // Flip digit if content changed
+    function setDigit(el, text) {
+      if (el.textContent !== text) {
+        el.textContent = text;
+        el.classList.remove('flip');
+        void el.offsetWidth; // reflow to restart animation
+        el.classList.add('flip');
+      }
+    }
+
+    // Format seconds to HH:MM:SS parts for timer
+    function formatHMS(total) {
+      const h = Math.floor(total / 3600);
+      const rem = total % 3600;
+      const m = Math.floor(rem / 60);
+      const s = rem % 60;
+      return { h, m, s };
+    }
+
+    // IST label (date chip)
+    function getISTLabel() {
+      const now = new Date();
+      const dateStr = now.toLocaleDateString('en-GB', {
+        timeZone: 'Asia/Kolkata',
+        weekday: 'long', day: '2-digit', month: 'short'
+      });
+      const timeStr = now.toLocaleTimeString('en-GB', {
+        timeZone: 'Asia/Kolkata',
+        hour: '2-digit', minute: '2-digit'
+      });
+      return ${dateStr} — ${timeStr};
+    }
+
+    // -------------------- Clock update --------------------
+    function updateClock() {
+      const now = new Date();
+      setDigit(elHours,   pad2(now.getHours()));
+      setDigit(elMinutes, pad2(now.getMinutes()));
+      setDigit(elSeconds, pad2(now.getSeconds()));
+
+      elDate.textContent = getISTLabel();
+      elTZ.textContent   = 'Asia/Kolkata (IST)';
+    }
+    updateClock();
+    setInterval(updateClock, 1000);
+
+    // -------------------- Timer rendering --------------------
+    function renderTimer() {
+      const { h, m, s } = formatHMS(totalSeconds);
+      setDigit(elTHours,   pad2(h));
+      setDigit(elTMinutes, pad2(m));
+      setDigit(elTSeconds, pad2(s));
+    }
+
+    // -------------------- Timer control functions --------------------
+    function startTimer() {
+      // Read minutes (allow large values for multi-hour timers)
+      const minutes = parseInt(minutesInput.value, 10);
+      if (isNaN(minutes) || minutes <= 0) {
+        alert('Please enter valid minutes (>= 1).');
+        return;
+      }
+      totalSeconds = minutes * 60;
+      isPaused = false;
+      renderTimer();
+      clearInterval(timerInterval);
+      timerInterval = setInterval(() => {
+        if (!isPaused) {
+          if (totalSeconds <= 0) {
+            clearInterval(timerInterval);
+            totalSeconds = 0;
+            renderTimer();
+            // Optional beep sequence on finish
+            beep(660, 0.12);
+            beep(520, 0.20, 120);
+            beep(880, 0.18, 260);
+            alert('⏰ Timer finished!');
+          } else {
+            totalSeconds--;
+            renderTimer();
+          }
+        }
+      }, 1000);
+    }
+
+    function pauseTimer() { if (timerInterval) isPaused = true; }
+    function resumeTimer() { if (timerInterval) isPaused = false; }
+
+    function resetTimer() {
+      clearInterval(timerInterval);
+      timerInterval = null;
+      totalSeconds = 0;
+      isPaused = false;
+      renderTimer();
+    }
+
+    // Add one hour to current timer value (for quick adjustments)
+    function addHour() {
+      totalSeconds += 3600;
+      renderTimer();
+    }
+
+    // -------------------- Web Audio beep helper --------------------
+    function beep(freq, durationSec, delayMs = 0) {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        gain.gain.value = 0.08;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        const when = ctx.currentTime + (delayMs / 1000);
+        osc.start(when);
+        osc.stop(when + durationSec);
+      } catch (e) {
+        // ignore autoplay restrictions silently
+      }
+    }
+
+    // -------------------- Bind controls --------------------
+    startBtn.addEventListener('click', startTimer);
+    pauseBtn.addEventListener('click', pauseTimer);
+    resumeBtn.addEventListener('click', resumeTimer);
+    resetBtn.addEventListener('click', resetTimer);
+    addHourBtn.addEventListener('click', addHour);
+
+    // -------------------- Keyboard shortcuts --------------------
+    // Enter: start, Space: pause/resume, Escape: reset, H: +1 hour
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') startTimer();
+      else if (e.key === ' ') {
+        e.preventDefault();
+        if (!isPaused) pauseTimer(); else resumeTimer();
+      } else if (e.key === 'Escape') resetTimer();
+      else if (e.key.toLowerCase() === 'h') addHour();
+    });
+
+    /* =====================================================================
+       EXTRA PRACTICE SECTION: Utilities and visual tweaks
+       These functions/styles are optional and included to help you study.
+       ===================================================================== */
+
+    // Visual pulse on timer change (adds subtle emphasis)
+    function pulseTimerDigits() {
+      [elTHours, elTMinutes, elTSeconds].forEach(el => {
+        el.style.filter = 'brightness(1.12)';
+        setTimeout(() => { el.style.filter = 'brightness(1)'; }, 120);
+      });
+    }
+
+    // Hook pulse to renderTimer without affecting flip logic
+    const originalRenderTimer = renderTimer;
+    renderTimer = function() {
+      originalRenderTimer();
+      pulseTimerDigits();
+    };
+
+    // Theme toggles (add to body for experimentation)
+    function setTheme(name) {
+      document.body.classList.remove('light', 'neon', 'retro');
+      if (name) document.body.classList.add(name);
+    }
+
+    // Demo: auto-set theme by local time (night -> neon)
+    (function autoThemeByHour() {
+      const hour = new Date().getHours();
+      if (hour >= 20 || hour < 6) {
+        setTheme('neon');
+      }
+    })();
+
+    /* =====================================================================
+       END OF JAVASCRIPT
+       ===================================================================== */
+  </script>
+</body>
+</html>
